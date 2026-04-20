@@ -26,15 +26,18 @@ void setup() {
     // Avvio selettivo dei task
     if (RUN_MODE == 1) {
         Serial.println("MODALITA': DEFAULT (3Hz + 5Hz Pulito)");
-        xTaskCreatePinnedToCore(vTaskSignalDefault, "SigDefTask", 4096, NULL, 2, &TaskSignalHandle, 1);
-    } 
+        xTaskCreatePinnedToCore(vTaskSignalDefault, "SigDefTask",
+4096, NULL, 2, &TaskSignalHandle, 1);
+    }
     else if (RUN_MODE == 2) {
         Serial.println("MODALITA': BONUS 1 (Test 3 Segnali Diversi)");
-        xTaskCreatePinnedToCore(vTaskSignalBonus1, "SigBon1Task", 4096, NULL, 2, &TaskSignalHandle, 1);
-    } 
+        xTaskCreatePinnedToCore(vTaskSignalBonus1, "SigBon1Task",
+4096, NULL, 2, &TaskSignalHandle, 1);
+    }
     else if (RUN_MODE == 3) {
         Serial.println("MODALITA': BONUS 2 (Rumore e Anomalie)");
-        xTaskCreatePinnedToCore(vTaskSignalBonus2, "SigBon2Task", 4096, NULL, 2, &TaskSignalHandle, 1);
+        xTaskCreatePinnedToCore(vTaskSignalBonus2, "SigBon2Task",
+4096, NULL, 2, &TaskSignalHandle, 1);
     }
     Serial.println("=========================================");
 }
