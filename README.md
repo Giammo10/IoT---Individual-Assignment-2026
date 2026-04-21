@@ -15,14 +15,14 @@ This project implements an end-to-end IoT system designed to collect, locally an
 - [x] Transmit the result to the cloud server via LoRaWAN + TTN
 
 ---
-INSERIRE FOTO DEL SETUP HARDWARE
+![IMG_3554](https://github.com/user-attachments/assets/704522f7-c618-4e2f-93d3-37916004c54d)
 
 ## 2. System Architecture & Hardware Setup
-To test the system in a real-world hardware environment, the architecture is built on a physical breadboard testbench, strictly isolating the power domains and roles of the two microcontrollers:
+To test the system in a real-world hardware environment, the architecture is not simulated via software. Instead, it relies on a physically separated hardware setup. While the central INA219 measurement circuit is mounted on a breadboard, the microcontrollers are placed off-board and connected via jumper wires, ensuring a strict isolation of power domains:
 
-* **Signal Generator & Monitor (Node A - WROOM):** Connected to the PC via USB. This board serves a dual purpose. First, it acts as the physical analog sensor, generating a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics to the Serial Monitor.
+* **Signal Generator & Power Monitor (Node A - WROOM):** Connected to the PC via USB. This board serves a dual purpose. First, it generates a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics of the Heltec directly to the PC's Serial Monitor.
 * **Edge/Receiver Node (Node B - Heltec V3):** Battery-powered and completely isolated from the PC. It reads the analog voltage signal from Node A via a physical jumper wire linked to its ADC. It runs FreeRTOS tasks to perform the FFT and aggregation, and handles all radio transmissions (WiFi/MQTT and LoRa/TTN).
-* **Power Measurement Circuit:** An INA219 DC Current Sensor mounted on the breadboard. The battery's power is routed *through* the INA219's screw terminals directly to the Heltec (Node B). This power domain separation ensures that Node A measures exclusively the true energy footprint (current spikes and voltage drops) of the Edge Node, without any USB power interference.
+* **Power Measurement Circuit:** An INA219 DC Current Sensor, which is the only component mounted directly on the breadboard. The battery's power is routed *through* the INA219's screw terminals directly to Node B. This strict separation of power domains ensures that Node A accurately measures the true energy footprint (current spikes and voltage drops) of the Edge Node, without any USB power interference.
 * **Edge Server:** A local machine running a Mosquitto MQTT Broker and a Python listener script.
 * **Cloud Server:** The Things Network (TTN) receiving LoRaWAN payloads.
 ---
