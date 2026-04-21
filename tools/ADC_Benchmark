@@ -1,0 +1,42 @@
+#include <Arduino.h>
+// Questo sketch misura la frequenza massima di campionamento ADC del tuo ESP32, ovviamente è da far girare sul main del Nodo B.
+#define ADC_PIN 7
+
+void setup() {
+    // Usiamo la porta che abbiamo appena sbloccator
+    Serial.begin(115200);
+    delay(2000); 
+
+    Serial.println("\n=========================================");
+    Serial.println("STEP 1: MISURA FREQUENZA MASSIMA ADC");
+    Serial.println("=========================================");
+
+    analogReadResolution(12);
+    
+    // Facciamo 100.000 letture per avere un dato molto preciso
+    const long iterations = 100000; 
+    volatile int dummy_read; 
+
+    Serial.println("Test in corso... attendi un istante.");
+
+    unsigned long start_time = micros();
+    
+    for (long i = 0; i < iterations; i++) {
+        dummy_read = analogRead(ADC_PIN);
+    }
+    
+    unsigned long end_time = micros();
+    
+    float elapsed_seconds = (end_time - start_time) / 1000000.0f;
+    float max_sampling_rate = (float)iterations / elapsed_seconds;
+
+    Serial.printf("Tempo totale: %.4f secondi\n", elapsed_seconds);
+    Serial.printf(">>> FREQUENZA MASSIMA HARDWARE: %.2f Hz <<<\n", max_sampling_rate);
+    Serial.println("=========================================");
+    Serial.println("Test concluso. Segnati questo numero!");
+}
+
+void loop() {
+    // Non serve fare nulla nel loop
+    delay(1000);
+}
