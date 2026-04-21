@@ -16,7 +16,7 @@ This project implements an end-to-end IoT system designed to collect, locally an
 
 ---
 <p align="center">
-  <img src="./images/setup_hardware.jpeg" width="600" title="Hardware Setup">
+  <img src="./images/setup_hardware.png" width="600" title="Hardware Setup">
 </p>
 
 ## 2. System Architecture & Hardware Setup
@@ -75,13 +75,13 @@ The system operates in two phases:
 When transitioning to the optimal 15.16 Hz frequency, the real-time plot of the raw data visually deteriorates into a jagged waveform. Because the sampling rate is much lower, the serial plotter simply draws straight lines between the sparse data points, as shown below:
 
 <p align="center">
-  <img src="./images/Pasted_Graphic_4.jpg" width="700" title="Raw Adaptive Sampling Plot (15.16 Hz)">
+  <img src="./images/Pasted_Graphic_4.png" width="700" title="Raw Adaptive Sampling Plot (15.16 Hz)">
 </p>
 
 To render a readable visual comparison between the high-frequency and low-frequency states, a Zero-Order Hold (ZOH) algorithm can be applied to the telemetry for visualization purposes (creating a "stepped" graph). 
 
 <p align="center">
-  <img src="./images/Pasted_Graphic.jpg" width="700" title="ZOH vs Continuous Plot">
+  <img src="./images/Pasted_Graphic.png" width="700" title="ZOH vs Continuous Plot">
 </p>
 
 However, it is crucial to note that this is purely a visual/telemetry artifact. Whether plotted as a jagged line or a ZOH step-graph, the underlying sparse data perfectly encapsulates the necessary statistical information. Putting the high-frequency sampling to "sleep" massively reduces power consumption while fully preserving the integrity of the data for the Tumbling Window aggregation.
