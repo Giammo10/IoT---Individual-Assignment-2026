@@ -15,7 +15,9 @@ This project implements an end-to-end IoT system designed to collect, locally an
 - [x] Transmit the result to the cloud server via LoRaWAN + TTN
 
 ---
-![IMG_3554](https://github.com/user-attachments/assets/704522f7-c618-4e2f-93d3-37916004c54d)
+<p align="center">
+  <img src="./images/setup_hardware.jpeg" width="600" title="Hardware Setup">
+</p>
 
 ## 2. System Architecture & Hardware Setup
 To test the system in a real-world hardware environment, the architecture is not simulated via software. Instead, it relies on a physically separated hardware setup. While the central INA219 measurement circuit is mounted on a breadboard, the microcontrollers are placed off-board and connected via jumper wires, ensuring a strict isolation of power domains:
@@ -35,22 +37,69 @@ Node A simulates a physical sensor by generating a clean multi-frequency sinusoi
 This signal is continuously outputted via the ESP32's DAC pin, providing a predictable base frequency (`f_max` = 5 Hz) for the Edge Node to discover.
 
 ### 3.2 Maximum Sampling Frequency (Hardware Profiling)
-To fulfill the requirement of identifying the absolute hardware limits of the device, a dedicated hardware profiling script was executed on the Heltec V3. 
-By running a continuous `analogRead()` loop without OS interruptions, the hardware limit of the ESP32-S3 ADC was measured at over **50,000 Hz**.
+To fulfill the requirement of identifying the absolute hardware limits of the device, a dedicated standalone profiling script was executed on the Heltec V3 (available in the `tools/ADC_Hardware_Profiler` folder). 
+By running a continuous `analogRead()` loop of 100,000 iterations without OS interruptions, the physical hardware limit of the ESP32-S3 ADC was empirically measured at **~16,499 Hz**.
+
+<p align="center">
+  <img src="./images/STEP_1_MISURA_FREQUENZA.png" width="600" title="Hardware Profiling Result">
+</p>
+
+**Hardware vs. Software Limits & Jitter Elimination**
+Although the hardware is capable of ~16.5 kHz, inserting the sampling process into a concurrent FreeRTOS architecture shifts the bottleneck to the OS scheduler. For our implementation, we selected an initial **Oversampling Frequency of 200 Hz**. 
+
+A naive delay approach would introduce jitter. To guarantee absolute precision, we utilized FreeRTOS's `vTaskDelayUntil()`. This function forces a strict 5 ms execution window (since $1000ms / 200Hz = 5ms$), completely absorbing the ADC conversion time and ensuring a perfect, jitter-free **200 Hz software sampling frequency ($f_s$)**.
+
+**Oversampling Ratio**
+Given our signal's maximum frequency ($f_{max} = 5$ Hz), a 200 Hz sampling rate provides an **Oversampling Ratio of 40x** ($200 / 5$). This still massively exceeds the Nyquist limit (which would require only 10 Hz), providing an excellent balance between signal fidelity and CPU efficiency.
+
 
 *However, for the actual implementation:*
-We must account for the **Software Limit** imposed by the FreeRTOS scheduler. Without resorting to Direct Memory Access (DMA), the maximum stable sampling frequency is dictated by the FreeRTOS Tick Rate (1 tick = 1 millisecond). 
-Therefore, the initial "blind" **Oversampling Frequency was safely set to 1000 Hz**, utilizing `vTaskDelayUntil()` to eliminate timing jitter and ensure a strict 1 ms period. 
+While the hardware can easily reach ~16.5 kHz, inserting the sampling process into a concurrent FreeRTOS architecture shifts the bottleneck to the OS scheduler. Without resorting to Direct Memory Access (DMA), the absolute theoretical software limit is dictated by the FreeRTOS Tick Rate (1 tick = 1 millisecond, i.e., 1000 Hz). 
+
+However, sampling at 1000 Hz is unnecessary for a 5 Hz signal and introduces a severe **Serial I/O bottleneck**. (I simply tried with a thousand, I saw that the Better Serial Plotter doesn't work and I lowered it to 200).
+
+Therefore, the initial "blind" **Oversampling Frequency was deliberately set to 200 Hz**. This guarantees a massive 40x Oversampling Ratio ($200 / 5$), utilizing `vTaskDelayUntil()` to eliminate timing jitter and ensure a strict, stable **5 ms period**, while leaving ample serial bandwidth for real-time visual plotting.
 
 ### 3.3 Optimal/Adaptive Sampling via FFT
 The system operates in two phases:
-1.  **Exploration (Oversampling):** The node samples the signal at high frequency to fill a buffer of $N = 1024$ samples. 
-    * *Mathematical justification:* Using $N=1024$ samples at a sampling rate of $f_s = 1000$ Hz yields a frequency resolution (bin size) of $\Delta f = \frac{f_s}{N} = \frac{1000}{1024} \approx 0.97$ Hz. This fine resolution is crucial to accurately distinguish our extremely low-frequency components (3 Hz and 5 Hz) without spectral leakage.
-2.  **Analysis & Adaptation:** The FFT algorithm accurately identifies the maximum frequency (`f_max`) at **5.08 Hz**.
+1.  **Exploration (Oversampling):** The node samples the signal at 200 Hz to fill a buffer of $N = 1024$ samples. 
+    * *Mathematical justification:* Using $N=1024$ samples at $f_s = 200$ Hz yields an extremely fine frequency resolution (bin size) of $\Delta f = \frac{f_s}{N} = \frac{200}{1024} \approx 0.195$ Hz.
+2.  **Analysis & Adaptation:** The FFT algorithm identifies the maximum frequency (`f_max`) at **5.08 Hz**. This matches the mathematical expectation perfectly: the 5 Hz peak falls exactly in the 26th bin ($26 \times 0.1953 \text{ Hz} = 5.078 \text{ Hz}$).
 3.  **Adaptive State:** Applying the Nyquist-Shannon theorem with a safety margin (`f_adaptive = (f_max * 2.0) + 5.0`), the system dynamically lowers the sampling frequency to **15.16 Hz**.
 
+<p align="center">
+  <img src="./images/Max_Frequency_of_input_signal_5.08_Hz.png" width="500" title="FFT Calculation">
+</p>
+
+**Visual Fidelity vs. Statistical Integrity:**
+When transitioning to the optimal 15.16 Hz frequency, the real-time plot of the raw data visually deteriorates into a jagged waveform. Because the sampling rate is much lower, the serial plotter simply draws straight lines between the sparse data points, as shown below:
+
+<p align="center">
+  <img src="./images/Pasted_Graphic_4.jpg" width="700" title="Raw Adaptive Sampling Plot (15.16 Hz)">
+</p>
+
+To render a readable visual comparison between the high-frequency and low-frequency states, a Zero-Order Hold (ZOH) algorithm can be applied to the telemetry for visualization purposes (creating a "stepped" graph). 
+
+<p align="center">
+  <img src="./images/Pasted_Graphic.jpg" width="700" title="ZOH vs Continuous Plot">
+</p>
+
+However, it is crucial to note that this is purely a visual/telemetry artifact. Whether plotted as a jagged line or a ZOH step-graph, the underlying sparse data perfectly encapsulates the necessary statistical information. Putting the high-frequency sampling to "sleep" massively reduces power consumption while fully preserving the integrity of the data for the Tumbling Window aggregation.
+
 ### 3.4 Aggregation (Tumbling Window)
-Instead of streaming raw data, the Edge Node processes data locally. It buffers the incoming samples over a strict **5-second Tumbling Window**. Once the window closes, it calculates the arithmetic average of the signal and prepares a single, lightweight payload for transmission.
+Instead of streaming raw data, the Edge Node processes data locally. It buffers the incoming samples over a strict **5-second Tumbling Window**. Once the window closes, it calculates the arithmetic average of the signal and prepares a single, lightweight payload.
+
+**Runtime Adaptation Log Analysis:**
+The system's logs provide empirical proof of the runtime adaptation without any interruption:
+* **Window 1 (200 Hz):** Collects 1001 samples ($200 \text{ Hz} \times 5 \text{ s} \approx 1000$).
+* **Window 2 (Transition Phase):** Collects 99 samples. The window started at 200 Hz, the FFT was computed, the frequency shifted, and the window closed at 15.16 Hz.
+* **Window 3+ (Adaptive at 15.16 Hz):** Collects exactly 78 samples ($15.16 \text{ Hz} \times 5 \text{ s} = 75.8$, plus the FreeRTOS tick rounding offset). 
+
+*The Ultimate Proof:* Across all these radical changes in sampling rate, the **Calculated Average** remains incredibly stable (fluctuating tightly around ~1920). This proves that the under-sampling did not destroy the statistical information of the signal.
+
+<p align="center">
+  <img src="./images/Hampel_Filter_OFF.png" width="500" title="Tumbling Window Logs">
+</p>
 
 ---
 
