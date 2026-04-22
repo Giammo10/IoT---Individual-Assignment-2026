@@ -213,11 +213,20 @@ This massive difference empirically proves the architecture's necessity: sending
 
 ## 6. LLM Usage & Prompting Strategy
 
-Throughout this assignment, Large Language Models (LLMs) were utilized as technical allies for brainstorming, architecture validation, and debugging.
+Throughout this assignment, **Gemini Pro** was utilized as an advanced technical sounding board and pair-programming assistant. 
 
-* **Prompting Strategy:** Prompts were structured iteratively. Instead of asking "write the code for the assignment", prompts were domain-specific (e.g., *"How can I properly profile the absolute max sampling frequency of an ESP32 ADC without FreeRTOS tick interference?"* or *"Analyze these INA219 power readings during an MQTT TX phase, what is causing the 255mA spike?"*).
-* **Code Quality & Opportunities:** The LLM provided excellent boilerplate code for the INA219 setup and FFT mathematical arrays. It was particularly useful in calculating the exact FreeRTOS tick offsets.
-* **Limitations:** The LLM often struggled with real-world physical constraints. For instance, it initially suggested using Deep Sleep between 15 Hz samples, failing to account for the >100 ms hardware boot latency of the ESP32. This required critical human thinking and physical testing to correct the architecture by utilizing FreeRTOS Idle Tasks instead.
+**Tool Selection & Language:** All interactions with Gemini Pro were originally conducted in Italian (the prompt examples below have been translated into English for documentation purposes). While other AI coding assistants (such as Antigravity, frequently used for other workflows) were briefly tested, they struggled to effectively integrate with the PlatformIO ecosystem and the strict hardware constraints of the ESP32. Consequently, the core code architecture was entirely designed and structured by me, relying on the LLM strictly for modular logic validation, hardware interface boilerplate, and documentation synthesis rather than high-level architectural suggestions.
+
+**Context-Driven Prompting:** To ensure the output aligned tightly with the assignment's specific constraints, prompts were highly contextualized. Instead of zero-shot requests, the LLM was continuously fed with my architectural decisions, the professor's notes on sampling theory, and raw empirical data. 
+Examples of prompts used across the project lifecycle include:
+* **(Phase 1 - Hardware & Signals):** *"How can we implement a precise 5 Hz sine wave generator on the ESP32 DAC using FreeRTOS? Standard delays are causing jitter; we need a strict tick-based method to ensure Node B receives a perfectly clean analog signal."*
+* **(Phase 2 - Core Logic):** *"Given our initial 200 Hz oversampling phase, how can we correctly implement the ArduinoFFT library to analyze the buffer, find the maximum signal frequency, and calculate a safe, optimal adaptive sampling rate that respects the Nyquist theorem?"*
+* **(Phase 3 - Profiling & Docs):** *"I have attached the INA219 power readings and my notes on the 3 physical phases of the ESP32 WiFi modem. Help me structure the Energy Savings section to scientifically prove the efficiency of the transition from 131mA to 58mA."*
+
+**Code Quality & Synthesis:** The LLM proved exceptionally valuable in generating boilerplate for hardware interfaces (like the INA219), formatting the FFT mathematical arrays, and ultimately synthesizing scattered field notes into a cohesive, academically rigorous markdown report (I hope).
+
+**Limitations & The Need for Human Oversight:** * **Extreme Context Dependency:** The primary limitation was the model's inherent "blindness" to the physical setup. If prompted generically, the LLM would default to standard, abstract IoT solutions that violated the strict timing constraints of this specific assignment. It required exhaustive context about the exact physical wiring and OS behavior to provide useful logic blocks.
+* **Architectural Steering:** Because automated tools failed to grasp the PlatformIO and hardware interdependencies, it required a human engineer to firmly steer the development—enforcing the use of raw FreeRTOS tick math, rejecting incompatible software patterns, and validating that the generated code actually matched the physical behavior observed on the microcontrollers.
 
 ---
 
