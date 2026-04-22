@@ -170,7 +170,7 @@ By implementing Edge Computing (Tumbling Window) and Adaptive Sampling, the netw
 <p align="center">
   <img src="./images/image_019e73.png" width="700" title="Python Edge Server Logs">
 </p>
-*Figure X: The Edge Server logs empirically validate the constant 7-Byte payload size and the E2E Jitter.*
+
 
 ### 5.3 End-to-End Latency and Jitter
 The system's real-time reliability was profiled by analyzing logs from both the Edge Node and the Python Server.
