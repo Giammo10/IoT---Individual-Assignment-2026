@@ -2,54 +2,51 @@
 #include "modes.h"
 #include "services.h"
 
-static const uint16_t SAMPLES_B1 = 512; // 512 è un ottimo bilanciamento per la FFT
-static const double BASE_FREQ_B1 = 200.0;
-static double current_freq = 200.0;     // Parte da 200 Hz
-static double vReal_b1[SAMPLES_B1];
-static double vImag_b1[SAMPLES_B1];
+#define ADC_PIN 7 // Pin di input dal Nodo A
+const uint16_t SAMPLES_B1 = 512; 
 
-// Usa il pin dove hai collegato fisicamente il cavo dal DAC del Nodo A
-#define ADC_PIN 34 
+double vReal_b1[SAMPLES_B1];
+double vImag_b1[SAMPLES_B1];
 
 void vTaskBonus1(void *pvParameters) {
-    Serial.println("\n--- AVVIO BENCHMARK ADAPTIVE SAMPLING REALE ---");
-    Serial.println("In attesa dei cambi di segnale dal Nodo A...");
-    delay(2000);
+    analogReadResolution(12);
+    
+    while (1) {
+        // --- RESET ESPLORATIVO ---
+        // Ogni nuova analisi parte da 200Hz. Questo è CRUCIALE: 
+        // se restassimo a 20Hz, non potremmo mai accorgerci del segnale a 90Hz!
+        double current_sampling_freq = 200.0;
+        
+        uint32_t delay_ms = floor(1000.0 / current_sampling_freq);
+        TickType_t xFreqTicks = pdMS_TO_TICKS(delay_ms);
+        TickType_t xLastWakeTime = xTaskGetTickCount();
 
-    while(1) {
-        unsigned long start_window = millis();
-        int delay_us = 1000000 / current_freq; // Microsecondi tra un campione e l'altro
-
-        // 1. Acquisizione FISICA reale dal pin
+        // 1. Acquisizione a 200Hz (Oversampling di controllo)
         for (int i = 0; i < SAMPLES_B1; i++) {
             vReal_b1[i] = analogRead(ADC_PIN);
             vImag_b1[i] = 0.0;
-            delayMicroseconds(delay_us);
+            vTaskDelayUntil(&xLastWakeTime, xFreqTicks);
         }
 
-        // 2. Analisi Frequenza tramite FFT
-        double f_max = getFMax(vReal_b1, vImag_b1, SAMPLES_B1, current_freq);
+        // 2. Calcolo FFT con la nuova logica "Dinamica"
+        double f_max = getFMax(vReal_b1, vImag_b1, SAMPLES_B1, current_sampling_freq);
         
-        // 3. Calcolo Adaptive Sampling (Nyquist * 2 + Margine di sicurezza)
+        // 3. Calcolo Frequenza Adattiva Ideale (Nyquist * 2 + Margine)
         double f_adaptive = (f_max * 2.0) + 5.0; 
         
-        // Protezioni sui limiti
-        if (f_adaptive > BASE_FREQ_B1) f_adaptive = BASE_FREQ_B1;
-        if (f_adaptive < 10.0) f_adaptive = 10.0; // Non scendiamo sotto i 10 Hz
+        // Limiti hardware
+        if (f_adaptive > 200.0) f_adaptive = 200.0;
+        if (f_adaptive < 10.0) f_adaptive = 10.0;
 
-        // 4. Metriche di Performance per il Benchmark
-        double energy_savings_pct = ((BASE_FREQ_B1 - f_adaptive) / BASE_FREQ_B1) * 100.0;
+        // 4. Calcolo Risparmio
+        double savings = ((200.0 - f_adaptive) / 200.0) * 100.0;
 
-        Serial.printf("\n==================================================\n");
-        Serial.printf("[BENCHMARK] Finestra completata in %lu ms\n", millis() - start_window);
-        Serial.printf("- Frequenza di campionamento usata : %.2f Hz\n", current_freq);
-        Serial.printf("- Frequenza Massima trovata (F_Max): %.2f Hz\n", f_max);
-        Serial.printf("- Prossima Frequenza Adaptive      : %.2f Hz\n", f_adaptive);
-        Serial.printf("-> Rispamio Energetico/CPU Stimato : %.1f%%\n", energy_savings_pct);
-        Serial.printf("==================================================\n");
+        // 5. Output formattato per Better Serial Plotter e Debug
+        Serial.printf("F_Max_Rilevata:%.2f, Freq_Ottimale:%.2f, Risparmio_Energia:%.1f%%\n", 
+                      f_max, f_adaptive, savings);
 
-        // Applica la nuova frequenza per la prossima finestra!
-        current_freq = f_adaptive;
+        // Aspetta un secondo tra un benchmark e l'altro
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 

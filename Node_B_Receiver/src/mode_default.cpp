@@ -24,8 +24,9 @@ void vTaskCoreSystem(void *pvParameters) {
 
     analogReadResolution(12);
 
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+
     while (1) {
-        TickType_t xLastWakeTime = xTaskGetTickCount();
         TickType_t xFreqTicks = pdMS_TO_TICKS(1000.0 / sampling_freq_live);
 
         double val = analogRead(ADC_PIN);
