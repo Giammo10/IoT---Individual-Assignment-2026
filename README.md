@@ -23,7 +23,7 @@ This project implements an end-to-end IoT system designed to collect, locally an
 ## 2. System Architecture & Hardware Setup
 To test the system in a real-world hardware environment, the architecture is not simulated via software. Instead, it relies on a physically separated hardware setup. While the central INA219 measurement circuit is mounted on a breadboard, the microcontrollers are placed off-board and connected via jumper wires, ensuring a strict isolation of power domains:
 
-* **Signal Generator & Power Monitor (Node A - WROOM, kindly lent by Professor Vitaletti):** Connected to the PC via USB. This board serves a dual purpose. First, it generates a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics of the Heltec directly to the PC's Serial Monitor.
+* **Signal Generator & Power Monitor (Node A - WROOM, kindly lent by Professor Vitaletti ;-) ):** Connected to the PC via USB. This board serves a dual purpose. First, it generates a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics of the Heltec directly to the PC's Serial Monitor.
 * **Edge/Receiver Node (Node B - Heltec V3):** Battery-powered and completely isolated from the PC. It reads the analog voltage signal from Node A via a physical jumper wire linked to its ADC. It runs FreeRTOS tasks to perform the FFT and aggregation, and handles all radio transmissions (WiFi/MQTT and LoRa/TTN).
 * **Power Measurement Circuit:** An INA219 DC Current Sensor, which is the only component mounted directly on the breadboard. The battery's power is routed *through* the INA219's screw terminals directly to Node B. This strict separation of power domains ensures that Node A accurately measures the true energy footprint (current spikes and voltage drops) of the Edge Node, without any USB power interference.
 * **Edge Server:** A local machine running a Mosquitto MQTT Broker and a Python listener script.
@@ -210,8 +210,27 @@ This massive difference empirically proves the architecture's necessity: sending
 </p>
 
 ---
+### 6 Preliminary Bonus Analysis & Limitations
 
-## 6. LLM Usage & Prompting Strategy
+The repository includes architectural implementations for **Bonus 1** (Dynamic Signal Testing) and **Bonus 2** (Anomaly Detection Filters). 
+
+<p align="center">
+  <img src="./images/bonus_benchmark_logs.png" width="600" title="Software logs proving the Adaptive logic works on different signals">
+</p>
+
+**Software Validation:**
+As evidenced by the serial logs, the adaptive sampling logic is fully functional and reacts dynamically to signal complexity, scaling the sampling rate from **15.9 Hz** (92% saving) to **185 Hz** (7% saving) based on the detected frequency peaks.
+
+**Incomplete Performance Evaluation:**
+Due to project time constraints (and for my mental healthness ;-) ), the following evaluations were not finalized:
+* **Bonus 1 Performance:** While the frequency switching works, a rigorous empirical measurement of the energy consumption for each specific signal type via INA219 was not completed.
+* **Bonus 2 Accuracy:** The Hampel and Z-Score filter logic is integrated into the code (`Mode 3`), but the statistical performance analysis (True Positive Rate vs. False Positive Rate) for anomaly detection was not performed.
+
+These sections serve as a **functional proof-of-concept**, demonstrating a scalable architecture capable of handling complex IoT tasks, though full empirical profiling remains for future iterations.
+
+---
+
+## 7. LLM Usage & Prompting Strategy
 
 Throughout this assignment, **Gemini Pro** was utilized as an advanced technical sounding board and pair-programming assistant. 
 
@@ -230,10 +249,11 @@ Examples of prompts used across the project lifecycle include:
 
 ---
 
-## 7. How to Run (Setup Instructions)
+## 8. How to Run (Setup Instructions)
 
 1.  **Clone the Repository:** `git clone <repo-url>`
-2.  **Node A (Sender):** Open the `Node-A_Sender` folder in PlatformIO, build, and upload to the ESP32 WROOM.
-3.  **Node B (Receiver):** Open the `Node-B_Receiver` folder. Rename `network_config_template.h` to `network_config.h` and insert your WiFi credentials and TTN LoRa keys. Upload to the Heltec V3.
-4.  **Wiring:** Connect Node A's DAC pin (Pin 25) to Node B's ADC pin (Pin 7). Ensure both boards share a common GND.
-5.  **Edge Server:** Run `python3 edge_server.py` on a machine connected to the same local network. Ensure Mosquitto is running on port 1883.
+2.  **Node A (Sender):** Open the `Node-A_Sender` folder in PlatformIO. Select the desired RUN_MODE in main.cpp. Build, and upload to the ESP32 WROOM.
+3.  **Node B (Receiver):** Open the `Node-B_Receiver` folder. Navigate to the include/ directory, rename secrets_example.h to secrets.h and fill in your WiFi credentials, MQTT Broker IP, and TTN LoRa keys. In main.cpp, select the RUN_MODE and enable the desired transmission interface (WiFi or LoRa) by commenting/uncommenting the relative initialization functions. Build and upload the firmware to the Heltec V3
+4.  **Wiring:** Connect Node A's DAC pin (Pin 25) to Node B's ADC pin (Pin 7). For power monitoring (INA219) : VCC -> WROOM 3.3V, SDA -> GPIO21 (WROOM), SCL -> GPIO22 (WROOM), VIN + -> Positive (+) terminal of the battery, VIN - -> 5V Heltec V3 (which act as the load). It is mandatory to connect all components (WROOM, Heltec, INA219, and Battery) to a Common GND rail on the breadboard to avoid floating voltages and signal noise.
+5.  **Edge Server:** Run `python3 edge_server.py` on a machine connected to the same local network. Ensure Mosquitto is running on port 1883. *Note* : The Edge Server requires Eclipse Mosquitto installed and running. You also need the paho-mqtt Python library (pip install paho-mqtt) to handle the incoming data stream.
+6.  **Cloud Server:** You have to be in range of a LoRaWAN Gateway (for example in the DIAG) and ensure the device is registered on The Things Network console.
