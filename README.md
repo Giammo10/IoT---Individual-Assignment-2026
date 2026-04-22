@@ -3,16 +3,17 @@
 ## 1. Project Overview & Requirements Checklist
 This project implements an end-to-end IoT system designed to collect, locally analyze (Edge Computing), and transmit sensor data to both a local Edge Server (via WiFi/MQTT) and a Cloud Server (via LoRaWAN/The Things Network). 
 
-**Assignment Fulfillment Checklist:**
-- [x] Identify the maximum sampling frequency of the device
-- [x] Compute correctly the max freq of the input signal via FFT
-- [x] Compute correctly the optimal freq of the input signal (Adaptive Sampling)
-- [x] Compute correctly the aggregate function over a window (Tumbling Window)
-- [x] Evaluate correctly the saving in energy (Empirical validation via INA219)
-- [x] Evaluate correctly the communication cost & data volume
-- [x] Evaluate correctly the end-to-end latency & jitter
-- [x] Transmit the result to the edge server via MQTT + WIFI
-- [x] Transmit the result to the cloud server via LoRaWAN + TTN
+**Assignment Requirements:**
+
+* Identify the maximum sampling frequency of the device
+* Compute correctly the max freq of the input signal via FFT
+* Compute correctly the optimal freq of the input signal (Adaptive Sampling)
+* Compute correctly the aggregate function over a window (Tumbling Window)
+* Evaluate correctly the saving in energy (Empirical validation via INA219)
+* Evaluate correctly the communication cost & data volume
+* Evaluate correctly the end-to-end latency & jitter
+* Transmit the result to the edge server via MQTT + WiFi
+* Transmit the result to the cloud server via LoRaWAN + TTN
 
 ---
 <p align="center">
@@ -133,18 +134,38 @@ function decodeUplink(input) {
 ```
 ---
 
-## 5. Performance Evaluation
-
 ### 5.1 Energy Savings (Empirical Validation via INA219)
-The energy consumption was physically measured using an INA219 sensor. The introduction of Adaptive Sampling yields massive energy savings, primarily due to CPU duty cycling.
+The energy consumption was physically measured in real-time using an INA219 sensor routed directly through the battery terminals. The introduction of Adaptive Sampling yields massive, measurable energy savings, primarily by drastically reducing the CPU duty cycle.
 
-* **Oversampling State (200 Hz / 1000 Hz):** The system draws a continuous **~131 mA (480 mW)**. The CPU is heavily utilized.
-* **Adaptive State (15.16 Hz):** The power draw plummets to **~58 mA (220 mW)**. 
+The hardware footprints clearly show the algorithm in action:
 
-**Why not Deep Sleep? (Addressing Sleeping Policy Latencies):**
-At 15.16 Hz, the interval between samples is ~65 ms. The ESP32's boot latency to wake from Deep Sleep and restore memory is >100 ms. Therefore, a Deep Sleep policy is physically incompatible with this frequency. Instead, our implementation relies on FreeRTOS's `vTaskDelayUntil`, placing the CPU in the *Idle Task* between samples, achieving a >50% reduction in instantaneous power consumption without suffering from boot latencies.
+1. **Oversampling State (The "Wall"):** During the initial 200 Hz exploration phase, the INA219 logs a continuous stream of **~131 mA (480 mW)**. The ESP32 is constantly engaged in high-speed ADC reads and CPU-intensive buffer management.
+2. **Adaptive State (The "Breath"):** Once the FFT algorithm identifies the 5.08 Hz peak and adapts the system down to 15.16 Hz, the instantaneous power draw instantly plummets to **~58 mA (220 mW)**. The CPU now has significant "dead time" between samples.
 
-*[INSERIRE SCREENSHOT INA219 OVERSAMPLING VS ADAPTIVE QUI]*
+<p align="center">
+  <img src="./images/Volt_3.68_V.png" width="500" title="INA219 transitioning from Oversampling to Adaptive">
+</p>
+*Figure X: The exact moment the Adaptive Sampling triggers, halving the power consumption.*
+
+**Addressing Sleeping Policy Latencies:**
+At 15.16 Hz, the interval between samples is ~65 ms. The ESP32's physical boot latency to wake from Deep Sleep and restore memory is >100 ms. Therefore, a Deep Sleep policy is physically incompatible with this frequency. Instead, our implementation relies on FreeRTOS's `vTaskDelayUntil()`, placing the CPU in the lightweight *Idle Task* between samples, achieving a >50% reduction in power consumption without suffering any boot latencies.
+
+**Radio TX Spikes (WiFi vs LoRaWAN):**
+By closely analyzing the INA219 logs, we can spot the physical states of the modems, further validating the necessity of Edge Computing for battery-powered LPWAN IoT:
+
+* **WiFi TX Spike:** While WiFi transmission consumes a massive instantaneous peak of **~255 mA (920 mW)**, it lasts only a few milliseconds. It appears as a single anomalous reading in the INA219 logs.
+
+<p align="center">
+  <img src="./images/Volt_3.73_V.jpg" width="600" title="INA219 capturing the instantaneous 255 mA WiFi TX Spike">
+</p>
+
+* **LoRaWAN TX Sustained Draw:** Conversely, a LoRaWAN TX peaks at roughly **~176 mA (630 mW)**. While the peak is lower than WiFi, the INA219 captures this value across *multiple consecutive readings*. As proven in section 5.4, a LoRa transmission at SF10 sustains this power draw for nearly **5.8 consecutive seconds**, causing a massively larger overall battery drain per payload compared to WiFi.
+
+<p align="center">
+  <img src="./images/Volt_3.72_V.jpg" width="600" title="INA219 capturing the sustained 176 mA LoRaWAN TX draw">
+</p>
+
+This physical evidence directly justifies the Tumbling Window aggregation: sending raw data continuously over LoRa would keep the modem locked in this 176 mA state, instantly killing the battery. Sending just 7 Bytes every 5 seconds limits this massive energy drain.
 
 ### 5.2 Data Volume & Network Overhead
 By implementing Edge Computing (Tumbling Window) and Adaptive Sampling, the network bandwidth usage is slashed at two conceptually distinct levels:
