@@ -206,7 +206,7 @@ This massive difference empirically proves the architecture's necessity: sending
   <img src="./images/Reconnecting_to_devcu.png" width="500" title="LoRaWAN TX Airtime Log">
 </p>
 <p align="center">
-  <img src="./images/Pasted_Graphic_14.jpg" width="700" title="TTN Console Data Uplink">
+  <img src="./images/Pasted_Graphic_14.png" width="700" title="TTN Console Data Uplink">
 </p>
 
 ---
