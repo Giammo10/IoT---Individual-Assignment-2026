@@ -46,20 +46,12 @@ By running a continuous `analogRead()` loop of 100,000 iterations without OS int
 </p>
 
 **Hardware vs. Software Limits & Jitter Elimination**
-Although the hardware is capable of ~16.5 kHz, inserting the sampling process into a concurrent FreeRTOS architecture shifts the bottleneck to the OS scheduler. For our implementation, we selected an initial **Oversampling Frequency of 200 Hz**. 
+Although the hardware ceiling sits at ~16.5 kHz, integrating the sampling process into a concurrent FreeRTOS architecture shifts the practical bottleneck to the OS scheduler. Without Direct Memory Access (DMA), the theoretical software upper bound is the FreeRTOS tick rate — 1 tick per millisecond, i.e., **1000 Hz**. However, sampling at 1000 Hz is both unnecessary for a 5 Hz signal and introduces a Serial I/O bottleneck that degrades real-time monitoring. The initial oversampling frequency was therefore **deliberately set to 200 Hz**.
 
-A naive delay approach would introduce jitter. To guarantee absolute precision, we utilized FreeRTOS's `vTaskDelayUntil()`. This function forces a strict 5 ms execution window (since $1000ms / 200Hz = 5ms$), completely absorbing the ADC conversion time and ensuring a perfect, jitter-free **200 Hz software sampling frequency ($f_s$)**.
+To guarantee timing precision, `vTaskDelayUntil()` was used instead of naive delays. This enforces a strict **5 ms execution window** ($1000\text{ ms} / 200\text{ Hz} = 5\text{ ms}$), completely absorbing ADC conversion time and producing a jitter-free $f_s$.
 
 **Oversampling Ratio**
-Given our signal's maximum frequency ($f_{max} = 5$ Hz), a 200 Hz sampling rate provides an **Oversampling Ratio of 40x** ($200 / 5$). This still massively exceeds the Nyquist limit (which would require only 10 Hz), providing an excellent balance between signal fidelity and CPU efficiency.
-
-
-*However, for the actual implementation:*
-While the hardware can easily reach ~16.5 kHz, inserting the sampling process into a concurrent FreeRTOS architecture shifts the bottleneck to the OS scheduler. Without resorting to Direct Memory Access (DMA), the absolute theoretical software limit is dictated by the FreeRTOS Tick Rate (1 tick = 1 millisecond, i.e., 1000 Hz). 
-
-However, sampling at 1000 Hz is unnecessary for a 5 Hz signal and introduces a severe **Serial I/O bottleneck**. (I simply tried with a thousand, I saw that the Better Serial Plotter doesn't work and I lowered it to 200).
-
-Therefore, the initial "blind" **Oversampling Frequency was deliberately set to 200 Hz**. This guarantees a massive 40x Oversampling Ratio ($200 / 5$), utilizing `vTaskDelayUntil()` to eliminate timing jitter and ensure a strict, stable **5 ms period**, while leaving ample serial bandwidth for real-time visual plotting.
+Given $f_{max} = 5$ Hz, a 200 Hz sampling rate yields an **Oversampling Ratio of 40x** ($200 / 5$) — far exceeding the Nyquist minimum of 10 Hz — while leaving ample serial bandwidth for real-time visual plotting.
 
 ### 3.3 Optimal/Adaptive Sampling via FFT
 The system operates in two phases:
@@ -200,7 +192,7 @@ Physical measurements and serial logs reveal the stark difference in the operati
 * **WiFi TX:** Highly efficient for local Edge communication. As shown in the latency tests, payload packaging and transmission take less than 2 milliseconds, though it produces violent current spikes (~255 mA / 920 mW).
 * **LoRaWAN TX:** While offering massive physical range, LoRa introduces severe airtime constraints. Transmitting our optimized 7-Byte payload over SF10 requires roughly **5.8 seconds (5793 ms)** of airtime (while peaking at ~174 mA). 
 
-This massive difference empirically proves the architecture's necessity: sending 4000 Bytes of raw data over LoRaWAN every 5 seconds would be physically impossible and violate TTN's Fair Use Policy. Sending 7 Bytes keeps the system compliant and fully functional.
+This massive difference empirically proves the architecture's necessity: sending 4000 Bytes of raw data over LoRaWAN every 5 seconds would be physically impossible and violate TTN's Fair Use Policy. Sending 7 Bytes keeps the system compliant and fully functional. In summary, Edge Computing is not an optional optimization in this architecture — it is the only design that makes battery-powered LoRaWAN transmission physically viable.
 
 <p align="center">
   <img src="./images/Reconnecting_to_devcu.png" width="500" title="LoRaWAN TX Airtime Log">
@@ -222,7 +214,7 @@ The repository includes architectural implementations for **Bonus 1** (Dynamic S
 As evidenced by the serial logs, the adaptive sampling logic is fully functional and reacts dynamically to signal complexity, scaling the sampling rate from **15.9 Hz** (92% saving) to **185 Hz** (7% saving) based on the detected frequency peaks.
 
 **Incomplete Performance Evaluation:**
-Due to project time constraints (and for my mental healthness ;-) ), the following evaluations were not finalized:
+Due to project time constraints, the following evaluations were not finalized:
 * **Bonus 1 Performance:** While the frequency switching works, a rigorous empirical measurement of the energy consumption for each specific signal type via INA219 was not completed.
 * **Bonus 2 Accuracy:** The Hampel and Z-Score filter logic is integrated into the code (`Mode 3`), but the statistical performance analysis (True Positive Rate vs. False Positive Rate) for anomaly detection was not performed.
 
@@ -234,7 +226,7 @@ These sections serve as a **functional proof-of-concept**, demonstrating a scala
 
 Throughout this assignment, **Gemini Pro** was utilized as an advanced technical sounding board and pair-programming assistant. 
 
-**Tool Selection & Language:** All interactions with Gemini Pro were originally conducted in Italian (the prompt examples below have been translated into English for documentation purposes). While other AI coding assistants (such as Antigravity, frequently used for other workflows) were briefly tested, they struggled to effectively integrate with the PlatformIO ecosystem and the strict hardware constraints of the ESP32. Consequently, the core code architecture was entirely designed and structured by me, relying on the LLM strictly for modular logic validation, hardware interface boilerplate, and documentation synthesis rather than high-level architectural suggestions.
+**Tool Selection & Language:** All interactions with Gemini Pro were originally conducted in Italian (the prompt examples below have been translated into English for documentation purposes). While other AI coding assistants were briefly tested, they struggled to effectively integrate with the PlatformIO ecosystem and the strict hardware constraints of the ESP32. Consequently, the core code architecture was entirely designed and structured by me, relying on the LLM strictly for modular logic validation, hardware interface boilerplate, and documentation synthesis rather than high-level architectural suggestions.
 
 **Context-Driven Prompting:** To ensure the output aligned tightly with the assignment's specific constraints, prompts were highly contextualized. Instead of zero-shot requests, the LLM was continuously fed with my architectural decisions, the professor's notes on sampling theory, and raw empirical data. 
 Examples of prompts used across the project lifecycle include:
@@ -242,7 +234,7 @@ Examples of prompts used across the project lifecycle include:
 * **(Phase 2 - Core Logic):** *"Given our initial 200 Hz oversampling phase, how can we correctly implement the ArduinoFFT library to analyze the buffer, find the maximum signal frequency, and calculate a safe, optimal adaptive sampling rate that respects the Nyquist theorem?"*
 * **(Phase 3 - Profiling & Docs):** *"I have attached the INA219 power readings and my notes on the 3 physical phases of the ESP32 WiFi modem. Help me structure the Energy Savings section to scientifically prove the efficiency of the transition from 131mA to 58mA."*
 
-**Code Quality & Synthesis:** The LLM proved exceptionally valuable in generating boilerplate for hardware interfaces (like the INA219), formatting the FFT mathematical arrays, and ultimately synthesizing scattered field notes into a cohesive, academically rigorous markdown report (I hope).
+**Code Quality & Synthesis:** The LLM proved exceptionally valuable in generating boilerplate for hardware interfaces (like the INA219), formatting the FFT mathematical arrays, and ultimately synthesizing scattered field notes into a cohesive, academically rigorous markdown report.
 
 **Limitations & The Need for Human Oversight:** * **Extreme Context Dependency:** The primary limitation was the model's inherent "blindness" to the physical setup. If prompted generically, the LLM would default to standard, abstract IoT solutions that violated the strict timing constraints of this specific assignment. It required exhaustive context about the exact physical wiring and OS behavior to provide useful logic blocks.
 * **Architectural Steering:** Because automated tools failed to grasp the PlatformIO and hardware interdependencies, it required a human engineer to firmly steer the development—enforcing the use of raw FreeRTOS tick math, rejecting incompatible software patterns, and validating that the generated code actually matched the physical behavior observed on the microcontrollers.
