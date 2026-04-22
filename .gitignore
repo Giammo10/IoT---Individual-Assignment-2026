@@ -39,3 +39,6 @@
 
 # debug information files
 *.dwo
+
+# Ignora secrets.h in qualsiasi sottocartella del progetto
+**/secrets.h
