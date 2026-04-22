@@ -16,13 +16,13 @@ This project implements an end-to-end IoT system designed to collect, locally an
 
 ---
 <p align="center">
-  <img src="./images/setup_hardware.png" width="600" title="Hardware Setup">
+  <img src="./images/setup_hardware.jpeg" width="600" title="Hardware Setup">
 </p>
 
 ## 2. System Architecture & Hardware Setup
 To test the system in a real-world hardware environment, the architecture is not simulated via software. Instead, it relies on a physically separated hardware setup. While the central INA219 measurement circuit is mounted on a breadboard, the microcontrollers are placed off-board and connected via jumper wires, ensuring a strict isolation of power domains:
 
-* **Signal Generator & Power Monitor (Node A - WROOM):** Connected to the PC via USB. This board serves a dual purpose. First, it generates a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics of the Heltec directly to the PC's Serial Monitor.
+* **Signal Generator & Power Monitor (Node A - WROOM, kindly lent by Professor Vitaletti):** Connected to the PC via USB. This board serves a dual purpose. First, it generates a real analog voltage signal via its DAC pin. Second, it acts as the logic analyzer, reading the INA219 sensor via I2C to stream real-time power metrics of the Heltec directly to the PC's Serial Monitor.
 * **Edge/Receiver Node (Node B - Heltec V3):** Battery-powered and completely isolated from the PC. It reads the analog voltage signal from Node A via a physical jumper wire linked to its ADC. It runs FreeRTOS tasks to perform the FFT and aggregation, and handles all radio transmissions (WiFi/MQTT and LoRa/TTN).
 * **Power Measurement Circuit:** An INA219 DC Current Sensor, which is the only component mounted directly on the breadboard. The battery's power is routed *through* the INA219's screw terminals directly to Node B. This strict separation of power domains ensures that Node A accurately measures the true energy footprint (current spikes and voltage drops) of the Edge Node, without any USB power interference.
 * **Edge Server:** A local machine running a Mosquitto MQTT Broker and a Python listener script.
@@ -106,11 +106,31 @@ The system's logs provide empirical proof of the runtime adaptation without any 
 ## 4. Communication Layers
 
 ### 4.1 Edge Server (WiFi + MQTT)
-The aggregated value is published to a local Mosquitto broker under the topic `iot/assignment/nodeB/average`. The Heltec node maintains an active WiFi connection to ensure minimal latency for local real-time monitoring.
+The aggregated value is published to a local Mosquitto broker under the topic `iot/assignment/nodeB/average`. The Heltec node maintains an active WiFi connection to ensure minimal E2E latency for local real-time monitoring. The receiving logic is handled by a custom Python script (`tools/edge_server.py`) which listens to the topic and calculates network jitter.
 
 ### 4.2 Cloud Server (LoRaWAN + TTN)
-Simultaneously, the aggregated value is transmitted via the SX1262 LoRa chip to TTN using OTAA. A custom Javascript Payload Formatter is deployed on TTN to decode the hex payload (e.g., `31 38 39 33 2E 36 35`) back into the human-readable float value (e.g., `1893.65`).
+Simultaneously, the aggregated value is transmitted via the SX1262 LoRa chip to The Things Network (TTN) using OTAA (Over-The-Air Activation). To ensure real-world viability, the transmission was successfully tested outdoors (at the DIAG campus), reliably joining the network and transmitting with a Spreading Factor of 10 (SF10).
 
+<p align="center">
+  <img src="./images/setup_diag_lora.jpeg" width="600" title="Outdoor LoRaWAN Testing at DIAG">
+</p>
+*Figure X: Real-world LoRaWAN testing and debugging session at the university campus.*
+
+A custom Javascript Payload Formatter is deployed on the TTN console to decode the hex payload (e.g., `31 38 39 33 2E 36 35`) back into the human-readable float value.
+
+**TTN Custom Javascript Formatter:**
+```javascript
+function decodeUplink(input) {
+  // Converts raw byte array to string
+  var stringPayload = String.fromCharCode.apply(null, input.bytes);
+  // Parses string to float
+  var numericValue = parseFloat(stringPayload);
+  return {
+    data: { average_value: numericValue },
+    warnings: [], errors: []
+  };
+}
+```
 ---
 
 ## 5. Performance Evaluation
@@ -127,22 +147,46 @@ At 15.16 Hz, the interval between samples is ~65 ms. The ESP32's boot latency to
 *[INSERIRE SCREENSHOT INA219 OVERSAMPLING VS ADAPTIVE QUI]*
 
 ### 5.2 Data Volume & Network Overhead
-By implementing Edge Computing (Tumbling Window) and Adaptive Sampling, the network bandwidth usage is slashed at two levels, visibly confirmed by Python server logs and TTN packet captures:
-1.  **Sampling Reduction:** Dropping to 15.16 Hz drastically reduces the internal raw data generation.
-2.  **Aggregation Reduction:** Instead of streaming 4000 Bytes of raw floats every 5 seconds (as naive oversampling would require), the Edge Computing architecture extracts the statistical meaning and sends exactly **1 payload of 7 Bytes** (e.g., the string "1918.01") per window. 
-**Result:** A **99.8% reduction** in network volume compared to a continuous-streaming approach.
+By implementing Edge Computing (Tumbling Window) and Adaptive Sampling, the network bandwidth usage is slashed at two conceptually distinct levels:
 
-*[INSERIRE SCREENSHOT EDGE SERVER LOGS E TTN LOGS QUI]*
+1.  **Level 1 (Adaptive Sampling Reduction):** If the node streamed raw float data (4 Bytes) directly, 200 Hz would generate 800 Bytes/s. By adaptively dropping to 15.16 Hz, data generation falls to ~60 Bytes/s (a 92.5% reduction).
+2.  **Level 2 (Tumbling Window Aggregation):** Instead of streaming raw floats at all, the Edge Computing architecture extracts the statistical meaning locally. Independent of the sampling rate, the network volume becomes constant: exactly **1 payload of 7 Bytes** (e.g., the string "1918.01") every 5 seconds.
+
+**Result:** Compared to a naive continuous-streaming approach at 200 Hz (which would require sending 4000 Bytes per window), sending a 7-Byte aggregate yields a massive **99.8% reduction** in network volume.
+
+<p align="center">
+  <img src="./images/image_019e73.png" width="700" title="Python Edge Server Logs">
+</p>
+*Figure X: The Edge Server logs empirically validate the constant 7-Byte payload size and the E2E Jitter.*
 
 ### 5.3 End-to-End Latency and Jitter
-The system's latency was profiled from the moment the Tumbling Window closes to the moment the Python Edge Server receives the MQTT packet:
-* **TX Latency (ESP32 Processing):** Averages around **1.45 ms**.
-* **Network Jitter:** The Python listener logs show a jitter ranging strictly between **+0.046s and +0.076s**. This proves that the FreeRTOS scheduling remains rock-solid, with network delays remaining under 80 milliseconds.
+The system's real-time reliability was profiled by analyzing logs from both the Edge Node and the Python Server.
+
+* **TX Latency (ESP32 Processing):** The time required for the ESP32 to compute the mean, package the payload, and fire it to the WiFi router is incredibly low, averaging **1.45 ms**.
+* **Network Jitter & Tick Math:** The Python listener logs show an End-to-End jitter strictly between **+0.046s and +0.076s**. This is not random network lag, but a mathematically expected outcome of FreeRTOS scheduling:
+  * At 15.16 Hz, the ideal pause between samples is $1000 / 15.16 = 65.96$ ms.
+  * FreeRTOS's `pdMS_TO_TICKS()` floors this to exactly **65 ms**.
+  * Over a 5000 ms window, the OS performs $5000 / 65 = 76.9$ cycles, meaning the system consistently collects exactly **78 samples** per window. 
+  * The CPU evaluates the "window closed" condition only upon waking from its 65 ms delay. This introduces a natural polling offset that perfectly aligns with the ~46-76 ms jitter measured on the receiving server, proving the temporal solidity of the OS.
+
+<p align="center">
+  <img src="./images/image_019eb1.png" width="600" title="ESP32 Serial Logs showing TX Latency">
+</p>
 
 ### 5.4 Radio Impact (WiFi vs LoRaWAN)
-Physical measurements revealed the stark difference in radio profiles:
-* **LoRa TX:** Peaks at **~174 mA** but requires an airtime of roughly 5.7 seconds for a robust SF10 transmission.
-* **WiFi TX:** Spikes violently to **~255 mA (920 mW)** for just a few milliseconds. 
+Physical measurements and serial logs reveal the stark difference in the operational profiles of the two communication protocols, highlighting why Edge Computing is mandatory for LPWANs:
+
+* **WiFi TX:** Highly efficient for local Edge communication. As shown in the latency tests, payload packaging and transmission take less than 2 milliseconds, though it produces violent current spikes (~255 mA / 920 mW).
+* **LoRaWAN TX:** While offering massive physical range, LoRa introduces severe airtime constraints. Transmitting our optimized 7-Byte payload over SF10 requires roughly **5.8 seconds (5793 ms)** of airtime (while peaking at ~174 mA). 
+
+This massive difference empirically proves the architecture's necessity: sending 4000 Bytes of raw data over LoRaWAN every 5 seconds would be physically impossible and violate TTN's Fair Use Policy. Sending 7 Bytes keeps the system compliant and fully functional.
+
+<p align="center">
+  <img src="./images/Reconnecting_to_devcu.png" width="500" title="LoRaWAN TX Airtime Log">
+</p>
+<p align="center">
+  <img src="./images/Pasted_Graphic_14.jpg" width="700" title="TTN Console Data Uplink">
+</p>
 
 ---
 
