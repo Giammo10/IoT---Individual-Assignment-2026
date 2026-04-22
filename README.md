@@ -107,7 +107,7 @@ Simultaneously, the aggregated value is transmitted via the SX1262 LoRa chip to 
 <p align="center">
   <img src="./images/setup_diag_lora.jpeg" width="600" title="Outdoor LoRaWAN Testing at DIAG">
 </p>
-*Figure X: Real-world LoRaWAN testing and debugging session at the university campus.*
+
 
 A custom Javascript Payload Formatter is deployed on the TTN console to decode the hex payload (e.g., `31 38 39 33 2E 36 35`) back into the human-readable float value.
 
@@ -137,7 +137,7 @@ The hardware footprints clearly show the algorithm in action:
 <p align="center">
   <img src="./images/Volt_3.68_V.png" width="500" title="INA219 transitioning from Oversampling to Adaptive">
 </p>
-*Figure X: The exact moment the Adaptive Sampling triggers, halving the power consumption.*
+
 
 **Addressing Sleeping Policy Latencies:**
 At 15.16 Hz, the interval between samples is ~65 ms. The ESP32's physical boot latency to wake from Deep Sleep and restore memory is >100 ms. Therefore, a Deep Sleep policy is physically incompatible with this frequency. Instead, our implementation relies on FreeRTOS's `vTaskDelayUntil()`, placing the CPU in the lightweight *Idle Task* between samples, achieving a >50% reduction in power consumption without suffering any boot latencies.
