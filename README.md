@@ -1,4 +1,4 @@
-# IoT Edge Computing & Adaptive Sampling System
+# IoT Individual Assignment 2026 Gallo Gianmarco
 
 ## 1. Project Overview & Requirements Checklist
 This project implements an end-to-end IoT system designed to collect, locally analyze (Edge Computing), and transmit sensor data to both a local Edge Server (via WiFi/MQTT) and a Cloud Server (via LoRaWAN/The Things Network). 
