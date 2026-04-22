@@ -236,7 +236,7 @@ Examples of prompts used across the project lifecycle include:
 
 **Code Quality & Synthesis:** The LLM proved exceptionally valuable in generating boilerplate for hardware interfaces (like the INA219), formatting the FFT mathematical arrays, and ultimately synthesizing scattered field notes into a cohesive, academically rigorous markdown report.
 
-**Limitations & The Need for Human Oversight:** * **Extreme Context Dependency:** The primary limitation was the model's inherent "blindness" to the physical setup. If prompted generically, the LLM would default to standard, abstract IoT solutions that violated the strict timing constraints of this specific assignment. It required exhaustive context about the exact physical wiring and OS behavior to provide useful logic blocks.
+**Limitations & The Need for Human Oversight:** (**Extreme Context Dependency**) The primary limitation was the model's inherent "blindness" to the physical setup. If prompted generically, the LLM would default to standard, abstract IoT solutions that violated the strict timing constraints of this specific assignment. It required exhaustive context about the exact physical wiring and OS behavior to provide useful logic blocks.
 * **Architectural Steering:** Because automated tools failed to grasp the PlatformIO and hardware interdependencies, it required a human engineer to firmly steer the development—enforcing the use of raw FreeRTOS tick math, rejecting incompatible software patterns, and validating that the generated code actually matched the physical behavior observed on the microcontrollers.
 
 ---
